@@ -308,6 +308,7 @@ jobs:
 
     - name: >-
         Pre-populate tox envs: `${{ env.TOXENV }}`
+      id: tox-provision
       run: >-
         python -Xutf8 -Im
         tox
@@ -321,6 +322,42 @@ jobs:
           || ''
         }}
         --notest
+    - name: Explain re-running the failed tox env provisioning
+      if: >-
+        !cancelled()
+        && steps.tox-provision.outcome == 'failure'
+      run: >-
+        {
+          echo '> [!IMPORTANT]';
+          echo -n '> Provisioning the tox environment failed. It has been ';
+          echo -n 'restarted with maximum verbosity to help you ';
+          echo -n 'troubleshoot the issue. The job remains failing even if ';
+          echo -n 'the second attempt succeeds. Compare the two attempts to ';
+          echo 'learn if the failure is flaky.';
+          echo;
+          echo;
+        } | tee -a "${GITHUB_STEP_SUMMARY}"
+      shell: bash -eEuo pipefail {0}
+    - name: Re-run the failed tox env provisioning with maximum verbosity
+      if: >-
+        !cancelled()
+        && steps.tox-provision.outcome == 'failure'
+      run: >-  # `exit 1` makes sure that the job remains red with flaky runs
+        python -Xutf8 -Im
+        tox
+        --parallel auto
+        --parallel-live
+        --skip-missing-interpreters false
+        -vvvvv
+        ${{ inputs.tox-provision-args }}
+        ${{
+          inputs.built-wheel-names != ''
+          && format('--installpkg dist/{0}', inputs.built-wheel-names)
+          || ''
+        }}
+        --notest
+        && exit 1
+      shell: bash
     - name: Pre-heat the `${{ env.TOXENV }}` tox env
       if: inputs.post-toxenv-preparation-command != ''
       run: >-
